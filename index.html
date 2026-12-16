@@ -272,9 +272,10 @@ const TIPS=[
 const DEF=()=>({v:1,setup:false,child:'',baby:'',pal:'cat',color:'pink',
  fam:{mom:{on:true,name:'אמא'},dad:{on:true,name:'אבא'},gpa:{on:false,name:'סבא'},gma:{on:false,name:'סבתא'}},
  sec:{feel:true,miss:true,jar:true,power:true,help:true,draw:true,book:true,stick:true},days:[],prizes:[],
- myActs:[],myMis:[],stickers:[],mail:[],rate:1,mute:false,engine:'auto',voiceName:'',fixes:[],nameSay:'',savedAt:0});
+ myActs:[],myMis:[],stickers:[],mail:[],rate:0.9,pitch:1.1,voiceV:2,mute:false,engine:'auto',voiceName:'',fixes:[],nameSay:'',savedAt:0});
 const merge=d=>{const b=DEF();d=d||{};const fam={};for(const k in b.fam)fam[k]={...b.fam[k],...((d.fam||{})[k]||{})};return {...b,...d,fam,sec:{...b.sec,...(d.sec||{})}}};
 let S;try{S=merge(JSON.parse(localStorage.getItem(KEY)))}catch{S=merge()}
+if(!S.voiceV){S.voiceV=2;if(S.rate===1)S.rate=0.9;if(S.pitch==null)S.pitch=1.1}
 if(!COLORS[S.color])S.color='pink';if(!PALS[S.pal])S.pal='cat';
 let recKeys=[];try{recKeys=JSON.parse(localStorage.getItem(RKEY))||[]}catch{}
 
@@ -304,12 +305,16 @@ try{speechSynthesis.onvoiceschanged=()=>{if(V.name==='parent')render()}}catch{}
 function talk(on,ms){clearTimeout(talkT);document.body.classList.toggle('talk',on);if(on)talkT=setTimeout(()=>talk(false),ms||4000)}
 function stopAll(){try{audio&&audio.pause()}catch{}try{tts&&tts.stop()}catch{}try{speechSynthesis.cancel()}catch{}talk(false)}
 function fix(text){let t=text;const nm=(S.nameSay||'').trim();if(nm&&N())t=t.split(N()).join(nm);for(const [w,r] of S.fixes||[]){if(w&&r)t=t.split(w).join(r)}return t}
-function web(text){try{const u=new SpeechSynthesisUtterance(text);u.lang='he-IL';u.rate=S.rate;const vs=heVoices();const v=vs.find(v=>v.name===S.voiceName)||vs[0];if(v)u.voice=v;u.onend=()=>talk(false);speechSynthesis.speak(u);talk(true,text.length*110+800)}catch{}}
+const vScore=v=>(/enhanced|premium|natural|neural|wavenet|online|siri|משופר/i.test(v.name)?10:0)+(v.localService===false?3:0)+(/carmit|female|נשי/i.test(v.name)?2:0)+(/he-IL/i.test(v.lang)?1:0);
+const bestVoice=()=>{const vs=heVoices();return vs.find(v=>v.name===S.voiceName)||vs.slice().sort((a,b)=>vScore(b)-vScore(a))[0]};
+function web(text,voice){try{speechSynthesis.cancel();const parts=String(text).match(/[^.!?…]+[.!?…]*\s*/g)||[text];const v=voice||bestVoice();
+ parts.forEach((t,i)=>{const u=new SpeechSynthesisUtterance(t.trim());u.lang='he-IL';u.rate=S.rate;u.pitch=S.pitch??1.1;u.volume=.95;if(v)u.voice=v;if(i===parts.length-1)u.onend=()=>talk(false);speechSynthesis.speak(u)});
+ talk(true,text.length*125/S.rate+800)}catch{}}
 async function say(text,key){lastSay=[text,key];if(S.mute)return;const my=++sayId;stopAll();
  if(key&&recKeys.includes(key)){const b=await recGet(key);if(my!==sayId)return;if(b){audio=new Audio(URL.createObjectURL(b));audio.onended=()=>talk(false);audio.play().then(()=>talk(true,60000)).catch(()=>{});return}}
  const t=fix(text);
  const useClaude=tts&&(S.engine==='claude'||(S.engine==='auto'&&!heVoices().length));
- if(useClaude){talk(true,t.length*120+1500);try{await tts.speak(t,{language:'he',rate:S.rate});if(my===sayId)talk(false);return}catch(e){if(my!==sayId||e?.code==='viewer_stopped')return;if(e?.code==='not_granted')tts=null}}
+ if(useClaude){talk(true,t.length*120+1500);try{await tts.speak(t,{language:'he',rate:S.rate,voice:'airy'});if(my===sayId)talk(false);return}catch(e){if(my!==sayId||e?.code==='viewer_stopped')return;if(e?.code==='not_granted')tts=null}}
  if(my===sayId)web(t)}
 
 /* names */
@@ -464,8 +469,14 @@ const VIEWS={
   <section><h2>🧩 מה מופיע במסך הבית</h2>${TILES.map(t=>`<label><input type="checkbox" id="s-${t.id}" data-f="sec.${t.id}" ${S.sec[t.id]?'checked':''}> <span class="emo">${t.e}</span> ${t.t}</label>`).join('')}</section>
   <section><h2>🫙 פעילויות בצנצנת</h2><p>יש ${ACTS.length} פעילויות מוכנות. אפשר להוסיף משלכם:</p>${listEd(S.myActs,'Act')}<label><input type="text" id="na-e" placeholder="אימוג'י" style="flex:0 0 90px"><input type="text" id="na" placeholder="למשל: לנסוע לסבא וסבתא"><button class="sm" data-a="add" data-v="Act">הוספה</button></label></section>
   <section><h2>🍼 משימות עזרה</h2>${listEd(S.myMis,'Mis')}<label><input type="text" id="nm-e" placeholder="אימוג'י" style="flex:0 0 90px"><input type="text" id="nm" placeholder="למשל: להביא מגבת"><button class="sm" data-a="add" data-v="Mis">הוספה</button></label></section>
-  <section><h2>🔊 קול</h2><label><input type="checkbox" id="v-mute" data-f="mute" ${S.mute?'checked':''}> השתקת הקול</label><label>מהירות דיבור <input type="range" id="v-rate" data-f="rate" min="0.7" max="1.3" step="0.1" value="${S.rate}"><button class="sm" data-a="test">בדיקה</button></label>
-   ${heVoices().length?`<label>קול עברי בטאבלט <select id="v-name" data-f="voiceName">${heVoices().map(v=>`<option ${v.name===S.voiceName?'selected':''} value="${esc(v.name)}">${esc(v.name)}</option>`).join('')}</select></label>`:`<p>לא נמצא קול עברי בטאבלט. אפשר להוריד אחד בהגדרות הטאבלט: הגדרות ← נגישות / שפה ← המרת טקסט לדיבור ← עברית.</p>`}
+  <section><h2>🔊 קול</h2><label><input type="checkbox" id="v-mute" data-f="mute" ${S.mute?'checked':''}> השתקת הקול</label><label>מהירות דיבור <input type="range" id="v-rate" data-f="rate" min="0.6" max="1.2" step="0.05" value="${S.rate}"></label>
+   <label>רכות הקול (גובה הטון) <input type="range" id="v-pitch" data-f="pitch" min="0.8" max="1.5" step="0.05" value="${S.pitch??1.1}"><button class="sm" data-a="test">בדיקה</button></label>
+   <p><button class="sm" data-a="softReset">🌸 החזרה להגדרות הרכות המומלצות</button></p>
+   ${heVoices().length?`<h2 style="margin-top:16px">🗣️ הקולות בטאבלט</h2><p>לחצו ▶ כדי לשמוע כל קול, ו"לבחור" כדי שהאפליקציה תשתמש בו.</p><ul class="list">${heVoices().sort((a,b)=>vScore(b)-vScore(a)).map(v=>{const sel=(bestVoice()||{}).name===v.name;return `<li><span>${sel?'✅ ':''}${esc(v.name)}${vScore(v)>=10?' ⭐':''}</span><button class="sm" data-a="vprev" data-v="${esc(v.name)}">▶</button>${sel?'':`<button class="sm" data-a="vpick" data-v="${esc(v.name)}">לבחור</button>`}</li>`}).join('')}</ul>`:`<p>לא נמצא קול עברי בטאבלט.</p>`}
+   <details><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">איך מורידים קול עברי נעים יותר לטאבלט</summary>
+   <p><b>אייפד:</b> הגדרות ← נגישות ← תוכן מוקרא ← קולות ← עברית ← בוחרים קול ומורידים את הגרסה "משופר" או "פרימיום". אחר כך חוזרים לכאן ולוחצים "לבחור".</p>
+   <p><b>אנדרואיד:</b> הגדרות ← נגישות (או ניהול כללי ← שפה) ← פלט טקסט לדיבור ← מנוע Google ← התקנת נתוני קול ← עברית. יש שם כמה קולות, בוחרים את הנעים ביותר ומורידים. אחר כך חוזרים לכאן ולוחצים "לבחור".</p>
+   <p>הקול הכי רך הוא עדיין שלכם: אפשר להקליט את כל המשפטים בהקלטה ברצף למטה.</p></details>
    <h2 style="margin-top:18px">🗣️ תיקוני הגייה</h2><p>אם מילה נשמעת לא נכון, כתבו אותה ואיך להגיד אותה, עם ניקוד או באיות פונטי. למשל: נועה ← נוֹעָה.</p>
    <label>איך מבטאים את השם שלה <input type="text" id="v-ns" data-f="nameSay" value="${esc(S.nameSay)}" placeholder="${esc(N())||'השם'} עם ניקוד"><button class="sm" data-a="testname">בדיקה</button></label>
    <ul class="list">${(S.fixes||[]).map((f,i)=>`<li><span>${esc(f[0])} ← ${esc(f[1])}</span><button class="sm" data-a="testfix" data-v="${i}">▶</button><button class="x" data-a="delfix" data-v="${i}" aria-label="מחיקה">✕</button></li>`).join('')}</ul>
@@ -547,6 +558,9 @@ const A={
  studio:()=>{stopAll();const L=REC_LABELS;const f=L.findIndex(([k])=>!recKeys.includes(k));go('studio',{i:f<0?0:f})},
  studioGo:v=>{const i=+v;if(i>=REC_LABELS.length)go('studio',{end:1});else go('studio',{i:Math.max(0,i)})},
  say1:k=>{const was=recKeys;recKeys=[];say(PH[k]());recKeys=was},
+ vprev:n=>{const v=heVoices().find(x=>x.name===n);stopAll();web(`שלום${N()?' '+N():''}! אני כל כך שמחה לראות אותך.`,v)},
+ vpick:n=>{S.voiceName=n;save();render();say(`שלום${N()?' '+N():''}! מעכשיו אדבר בקול הזה.`)},
+ softReset:()=>{S.rate=0.9;S.pitch=1.1;save();render();say(`שלום${N()?' '+N():''}! ככה אני מדברת עכשיו.`)},
  test:()=>say(`שלום${N()?' '+N():''}, ככה אני מדברת.`),
  testname:()=>say(`שלום${N()?' '+N():''}!`),
  testfix:i=>{const f=S.fixes[+i];if(f)say(f[0])},
